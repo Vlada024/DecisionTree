@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Decision Tree Animator</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6fa;
+            margin: 0;
+            padding: 0;
+        }
+        header {
+            background: #2d6cdf;
+            color: #fff;
+            padding: 1rem 2rem;
+            text-align: center;
+            font-size: 2rem;
+            letter-spacing: 1px;
+        }
+        main {
+            max-width: 1200px;
+            margin: 2rem auto;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            padding: 2rem;
+            display: flex;
+            gap: 2rem;
+        }
+        .left-panel {
+            flex: 2;
+            min-width: 500px;
+            display: flex;
+            flex-direction: column;
+        }
+        .right-panel {
+            flex: 1;
+            min-width: 320px;
+            display: flex;
+            flex-direction: column;
+        }
+        #tree-svg {
+            width: 100%;
+            height: 600px;
+            display: block;
+            margin-bottom: 1rem;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem 1rem;
+            margin-bottom: 1rem;
+            align-items: center;
+        }
+        .controls input, .controls button, .controls select {
+            font-size: 1rem;
+            padding: 0.5rem 1rem;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+        }
+        .controls button {
+            background: #2d6cdf;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .controls button:disabled {
+            background: #b3c6f7;
+            cursor: not-allowed;
+        }
+        .controls button:hover:not(:disabled) {
+            background: #1a4fa0;
+        }
+        .slider-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .readouts {
+            font-size: 1rem;
+            color: #333;
+            margin-bottom: 0.5rem;
+            background: #f4f6fa;
+            border-radius: 6px;
+            padding: 0.5rem 1rem;
+        }
+        .info {
+            font-size: 1rem;
+            color: #555;
+            margin-bottom: 1rem;
+        }
+        #json-input {
+            width: 100%;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <header>Decision Tree Animator</header>
+        <script type="application/json" id="regression-tree">
+        {
+            "feature": "x1",
+            "threshold": 0.5,
+            "left": {
+                "feature": "x2",
+                "threshold": 0.5,
+                "left": {"pred": 0.5},
+                "right": {"pred": 1.0}
+            },
+            "right": {
+                "feature": "x2",
+                "threshold": 0.5,
+                "left": {"pred": 1.5},
+                "right": {"pred": 2.0}
+            }
+        }
+        </script>
+        <script type="application/json" id="classification-tree">
+        {
+            "feature": "x",
+            "threshold": 0.5,
+            "left": {
+                "feature": "y",
+                "threshold": 0.25,
+                "left": {"probs": {"class0": 0.9, "class1": 0.1}, "predClass": 0},
+                "right": {"probs": {"class0": 0.6, "class1": 0.4}, "predClass": 0}
+            },
+            "right": {
+                "feature": "y",
+                "threshold": 0.25,
+                "left": {"probs": {"class0": 0.3, "class1": 0.7}, "predClass": 1},
+                "right": {"probs": {"class0": 0.1, "class1": 0.9}, "predClass": 1}
+            }
+        }
+        </script>
+        <main>
+        <div class="left-panel">
+            <svg id="tree-svg"></svg>
+        </div>
+        <div class="right-panel">
+            <div class="controls">
+                <button id="play-btn">Play</button>
+                <button id="pause-btn">Pause</button>
+                <button id="step-btn">Step</button>
+                <button id="reset-btn">Reset Samples</button>
+                <button id="zoom-btn">Zoom to Fit</button>
+            </div>
+            <div class="slider-group">
+                <label for="speed-slider">Speed:</label>
+                <input type="range" id="speed-slider" min="0.25" max="2" step="0.05" value="1">
+                <span id="speed-value">1×</span>
+            </div>
+            <div class="controls">
+                <label for="mode-select">Mode:</label>
+                <select id="mode-select">
+                    <option value="classification">Classification</option>
+                    <option value="regression">Regression</option>
+                </select>
+                <label for="sample-count">Samples:</label>
+                <input type="number" id="sample-count" min="50" max="500" value="100" style="width:80px;">
+                <button id="add-sample-btn">Add</button>
+            </div>
+            <div class="readouts">
+                <div>Current sample: <span id="current-sample">-</span></div>
+                <div>True y: <span id="true-y">-</span></div>
+                <div>Predicted y: <span id="pred-y">-</span></div>
+                <div>Error: <span id="error-y">-</span></div>
+            </div>
+            <div class="info" id="explanation">
+                Samples move through the decision tree, making decisions at each node. Internal nodes split by feature and threshold; leaves show predictions or class probabilities. The animation highlights the path and shows prediction accuracy.
+            </div>
+            <textarea id="json-input" rows="6" placeholder='{"feature": "X1", "threshold": 2.5, "left": {"feature": "X2", "threshold": 1.0, "left": {"pred": 5.2}, "right": {"pred": 2.1}}, "right": {"pred": 7.8}}'></textarea>
+            <div style="margin-top:0.5rem;">
+                <input type="file" id="file-input" accept="application/json">
+                <button id="load-btn">Load Tree</button>
+            </div>
+        </div>
+    </main>
+    <script>
+        // Decision Tree Animator - SVG Visualization
+        const svg = document.getElementById('tree-svg');
+
+        function resizeSVG() {
+            svg.setAttribute('width', svg.clientWidth);
+            svg.setAttribute('height', svg.clientHeight);
+        }
+        window.addEventListener('resize', () => {
+            resizeSVG();
+            buildTree();
+        });
+        resizeSVG();
+
+        // SVG auto-layout
+        function layoutTreeSVG(tree) {
+            let nodes = [], links = [];
+            let levels = [];
+            function traverse(node, depth, parent=null) {
+                if (!levels[depth]) levels[depth] = [];
+                const idx = nodes.length;
+                levels[depth].push(idx);
+                let n = {
+                    id: idx,
+                    depth,
+                    parent,
+                    feature: node.feature || null,
+                    threshold: node.threshold || null,
+                    pred: node.pred || null,
+                    classProbs: node.probs || null,
+                    predClass: node.predClass !== undefined ? node.predClass : null,
+                    left: node.left || null,
+                    right: node.right || null,
+                    tree: node
+                };
+                nodes.push(n);
+                if (node.left) {
+                    const leftIdx = traverse(node.left, depth+1, idx);
+                    links.push({from: idx, to: leftIdx, label: `≤ ${n.threshold}`});
+                }
+                if (node.right) {
+                    const rightIdx = traverse(node.right, depth+1, idx);
+                    links.push({from: idx, to: rightIdx, label: `> ${n.threshold}`});
+                }
+                return idx;
+            }
+            traverse(tree, 0, null);
+            // Assign X/Y positions
+            const layerCount = levels.length;
+            const svgW = svg.clientWidth || 900;
+            const svgH = svg.clientHeight || 600;
+            for (let d=0; d<layerCount; ++d) {
+                const count = levels[d].length;
+                for (let i=0; i<count; ++i) {
+                    const idx = levels[d][i];
+                    nodes[idx].x = (svgW/(count+1))*(i+1);
+                    nodes[idx].y = 60 + d*((svgH-120)/layerCount);
+                }
+            }
+            return {nodes, links};
+        }
+
+        function buildTree() {
+            if (!tree) return;
+            const layout = layoutTreeSVG(tree);
+            nodes = layout.nodes;
+            links = layout.links;
+            drawTreeSVG();
+        }
+
+        // SVG rendering
+        let svgState = {highlightNodes: [], highlightLinks: [], balls: [], tooltip: null};
+        function drawTreeSVG(highlightNodes=[], highlightLinks=[], balls=[], tooltip=null) {
+            svg.innerHTML = '';
+            // Edges
+            links.forEach((link, idx) => {
+                const from = nodes[link.from];
+                const to = nodes[link.to];
+                const accent = highlightLinks.includes(idx) ? '#2d6cdf' : '#bbb';
+                svg.innerHTML += `<line x1="${from.x}" y1="${from.y+20}" x2="${to.x}" y2="${to.y-20}" stroke="${accent}" stroke-width="${highlightLinks.includes(idx)?4:2}" />`;
+                // Edge label
+                const midX = (from.x + to.x)/2;
+                const midY = (from.y + to.y)/2;
+                svg.innerHTML += `<text x="${midX-18}" y="${midY}" font-size="14" fill="#333" font-family="system-ui">${link.label}</text>`;
+            });
+            // Nodes
+            nodes.forEach((node, idx) => {
+                const isLeaf = !node.feature;
+                const accent = highlightNodes.includes(idx) ? '#2d6cdf' : (isLeaf ? '#444' : '#222');
+                const fill = isLeaf ? '#e3e8f7' : '#f7faff';
+                const border = highlightNodes.includes(idx) ? '#2d6cdf' : (isLeaf ? '#444' : '#888');
+                svg.innerHTML += `<circle cx="${node.x}" cy="${node.y}" r="28" fill="${fill}" stroke="${border}" stroke-width="${highlightNodes.includes(idx)?4:2}" />`;
+                let label = '';
+                if (node.feature) {
+                    label = `${node.feature} ≤ ${node.threshold}`;
+                } else if (node.pred !== null) {
+                    label = `<tspan font-weight="bold">pred = ${node.pred}</tspan>`;
+                } else if (node.predClass !== null) {
+                    label = `<tspan font-weight="bold">class = ${node.predClass}</tspan>`;
+                }
+                svg.innerHTML += `<text x="${node.x}" y="${node.y+4}" font-size="15" fill="${accent}" font-family="system-ui" text-anchor="middle">${label}</text>`;
+            });
+            // Balls (samples)
+            balls.forEach(ball => {
+                let fill = ball.color;
+                if (ball.error !== null && typeof ball.error === 'string' && ball.error !== '-') {
+                    let err = Math.abs(parseFloat(ball.error));
+                    let g = Math.max(0, 255 - Math.floor(err*255));
+                    let r = Math.min(255, Math.floor(err*255));
+                    fill = `rgb(${r},${g},80)`;
+                } else if (ball.predY !== null && typeof ball.predY === 'string') {
+                    fill = ball.predY === 'A' || ball.predY === '0' ? '#3498db' : '#e74c3c';
+                }
+                let stroke = (ball.error === '✗') ? '#e74c3c' : '#333';
+                let sw = (ball.error === '✗') ? 4 : 2;
+                svg.innerHTML += `<circle cx="${ball.x}" cy="${ball.y}" r="14" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`;
+                svg.innerHTML += `<text x="${ball.x}" y="${ball.y+4}" font-size="13" fill="#fff" font-family="system-ui" text-anchor="middle" font-weight="bold">${ball.label}</text>`;
+            });
+            // Tooltip
+            if (tooltip) {
+                svg.innerHTML += `<rect x="${tooltip.x-60}" y="${tooltip.y-54}" width="120" height="28" rx="8" fill="#222" opacity="0.95" stroke="#fff" stroke-width="2" />`;
+                svg.innerHTML += `<text x="${tooltip.x}" y="${tooltip.y-34}" font-size="14" fill="#fff" font-family="system-ui" text-anchor="middle">${tooltip.text}</text>`;
+            }
+        }
+
+        // Decision Tree Animator - Enhanced Educational UI
+        const loadBtn = document.getElementById('load-btn');
+        const fileInput = document.getElementById('file-input');
+        const jsonInput = document.getElementById('json-input');
+        const playBtn = document.getElementById('play-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+        const stepBtn = document.getElementById('step-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const zoomBtn = document.getElementById('zoom-btn');
+        const speedSlider = document.getElementById('speed-slider');
+        const speedValue = document.getElementById('speed-value');
+        const modeSelect = document.getElementById('mode-select');
+        const sampleCountInput = document.getElementById('sample-count');
+        const addSampleBtn = document.getElementById('add-sample-btn');
+        const currentSampleSpan = document.getElementById('current-sample');
+        const trueYSpan = document.getElementById('true-y');
+        const predYSpan = document.getElementById('pred-y');
+        const errorYSpan = document.getElementById('error-y');
+
+        let tree = null;
+        let nodes = [];
+        let links = [];
+        let samples = [];
+        let animating = false;
+        let animationTimer = null;
+        let animationSpeed = 1;
+        let animationPaused = false;
+        let animationStepMode = false;
+        let zoom = {x: 0, y: 0, scale: 1};
+
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+        }
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            buildTree();
+        });
+        resizeCanvas();
+
+        function parseTree(json) {
+            try {
+                return JSON.parse(json);
+            } catch (e) {
+                alert('Invalid JSON');
+                return null;
+            }
+        }
+
+        // Layout for binary tree: feature/threshold for internal, pred/class for leaves
+        function layoutTree(tree, x, y, depth, parent=null) {
+            const node = {
+                id: nodes.length,
+                x, y, depth,
+                parent,
+                feature: tree.feature || null,
+                threshold: tree.threshold || null,
+                pred: tree.pred || null,
+                classProbs: tree.class_probs || null,
+                left: tree.left || null,
+                right: tree.right || null
+            };
+            nodes.push(node);
+            if (tree.feature) {
+                // Layout left/right children
+                const offset = 120 / (depth+1);
+                if (tree.left) {
+                    const leftX = x - offset * (2 ** (2-depth));
+                    const leftY = y + 100;
+                    const leftNode = layoutTree(tree.left, leftX, leftY, depth+1, node.id);
+                    links.push({from: node.id, to: leftNode.id, label: `≤ ${node.threshold}`});
+                }
+                if (tree.right) {
+                    const rightX = x + offset * (2 ** (2-depth));
+                    const rightY = y + 100;
+                    const rightNode = layoutTree(tree.right, rightX, rightY, depth+1, node.id);
+                    links.push({from: node.id, to: rightNode.id, label: `> ${node.threshold}`});
+                }
+            }
+            return node;
+        }
+
+        // Tooltip rendering
+        let tooltip = null;
+        function drawTree(highlightNodes=[], highlightLinks=[], balls=[]) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // Draw links
+            links.forEach((link, idx) => {
+                const from = nodes[link.from];
+                const to = nodes[link.to];
+                ctx.strokeStyle = highlightLinks.includes(idx) ? '#2d6cdf' : '#bbb';
+                ctx.lineWidth = highlightLinks.includes(idx) ? 4 : 2;
+                ctx.beginPath();
+                ctx.moveTo(from.x, from.y+20);
+                ctx.lineTo(to.x, to.y-20);
+                ctx.stroke();
+                // Label
+                ctx.fillStyle = '#333';
+                ctx.font = '15px Arial';
+                const midX = (from.x + to.x)/2;
+                const midY = (from.y + to.y)/2;
+                ctx.fillText(link.label, midX-18, midY);
+            });
+            // Draw nodes
+            nodes.forEach((node, idx) => {
+                const isHighlight = highlightNodes.includes(idx);
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, 28, 0, 2*Math.PI);
+                ctx.fillStyle = isHighlight ? '#2d6cdf' : '#fff';
+                ctx.strokeStyle = isHighlight ? '#2d6cdf' : '#888';
+                ctx.lineWidth = isHighlight ? 4 : 2;
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = isHighlight ? '#fff' : '#333';
+                ctx.font = '15px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                if (node.feature) {
+                    ctx.fillText(`${node.feature} ≤ ${node.threshold}`, node.x, node.y);
+                } else if (node.pred !== null) {
+                    ctx.fillText(`pred = ${node.pred}`, node.x, node.y);
+                } else if (node.classProbs) {
+                    ctx.fillText(`class: ${node.classProbs}`, node.x, node.y);
+                }
+            });
+            // Draw balls (samples)
+            balls.forEach(ball => {
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, 14, 0, 2*Math.PI);
+                // Regression: color by error
+                if (ball.error !== null && typeof ball.error === 'string' && ball.error !== '-') {
+                    let err = Math.abs(parseFloat(ball.error));
+                    let g = Math.max(0, 255 - Math.floor(err*255));
+                    let r = Math.min(255, Math.floor(err*255));
+                    ctx.fillStyle = `rgb(${r},${g},80)`;
+                } else if (ball.predY !== null && typeof ball.predY === 'number') {
+                    ctx.fillStyle = ball.color;
+                } else if (ball.predY !== null && typeof ball.predY === 'string') {
+                    ctx.fillStyle = ball.predY === 'A' || ball.predY === '0' ? '#3498db' : '#e74c3c';
+                } else {
+                    ctx.fillStyle = ball.color;
+                }
+                ctx.fill();
+                // Classification: outline misclassifications
+                if (ball.error === '✗') {
+                    ctx.strokeStyle = '#e74c3c';
+                    ctx.lineWidth = 4;
+                } else {
+                    ctx.strokeStyle = '#333';
+                    ctx.lineWidth = 2;
+                }
+                ctx.stroke();
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 13px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(ball.label, ball.x, ball.y);
+            });
+            // Tooltip
+            if (tooltip) {
+                ctx.save();
+                ctx.globalAlpha = 0.95;
+                ctx.fillStyle = '#222';
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.font = '14px Arial';
+                let w = ctx.measureText(tooltip.text).width + 16;
+                let h = 28;
+                ctx.beginPath();
+                ctx.roundRect(tooltip.x-w/2, tooltip.y-40, w, h, 8);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#fff';
+                ctx.fillText(tooltip.text, tooltip.x, tooltip.y-26);
+                ctx.restore();
+            }
+        }
+
+        function buildTree() {
+            nodes = [];
+            links = [];
+            if (!tree) return;
+            layoutTree(tree, canvas.width/2, 60, 0);
+            drawTree();
+        }
+
+        loadBtn.onclick = () => {
+            const json = jsonInput.value.trim();
+            const parsed = parseTree(json);
+            if (parsed) {
+                tree = parsed;
+                samples = [];
+                buildTree();
+            }
+        };
+
+        fileInput.onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                jsonInput.value = evt.target.result;
+            };
+            reader.readAsText(file);
+        };
+
+        // Sample generation
+        // Seeded RNG
+        function mulberry32(seed) {
+            return function() {
+                let t = seed += 0x6D2B79F5;
+                t = Math.imul(t ^ t >>> 15, t | 1);
+                t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+
+        // Regression dataset: x1, x2 in [0,1], y = sin(3x1) + 0.3x2 + noise
+        function generateRegressionData(count, seed=42) {
+            const rand = mulberry32(seed);
+            const data = [];
+            for (let i=0; i<count; ++i) {
+                const x1 = rand();
+                const x2 = rand();
+                const noise = (rand()-0.5)*0.2;
+                const y = Math.sin(3*x1) + 0.3*x2 + noise;
+                data.push({x1, x2, y});
+            }
+            return data;
+        }
+
+        // Two-moons dataset (classification)
+        function generateMoonsData(count, seed=42) {
+            const rand = mulberry32(seed);
+            const data = [];
+            for (let i=0; i<count; ++i) {
+                const angle = Math.PI * rand();
+                const r = 0.3 + 0.2 * rand();
+                let x, y, label;
+                if (i < count/2) {
+                    x = r * Math.cos(angle);
+                    y = r * Math.sin(angle);
+                    label = 0;
+                } else {
+                    x = r * Math.cos(angle) + 0.5;
+                    y = -r * Math.sin(angle) + 0.25;
+                    label = 1;
+                }
+                // Add small noise
+                x += (rand()-0.5)*0.05;
+                y += (rand()-0.5)*0.05;
+                data.push({x, y, label});
+            }
+            return data;
+        }
+
+        function randomColor() {
+            const colors = ['#e74c3c','#27ae60','#f1c40f','#8e44ad','#3498db','#e67e22','#16a085'];
+            return colors[Math.floor(Math.random()*colors.length)];
+        }
+
+        // Use embedded dataset for samples
+        let regressionData = [];
+        let moonsData = [];
+
+        function addSamples(count) {
+            if (!nodes.length) return;
+            samples = [];
+            const type = modeSelect.value;
+            if (type === 'regression') {
+                regressionData = generateRegressionData(count, 123); // fixed seed
+                for (let i=0; i<count; ++i) {
+                    const d = regressionData[i];
+                    samples.push({
+                        label: `(${d.x1.toFixed(2)},${d.x2.toFixed(2)})`,
+                        color: randomColor(),
+                        path: [],
+                        pos: 0,
+                        x: nodes[0].x,
+                        y: nodes[0].y,
+                        finished: false,
+                        trueY: d.y,
+                        predY: null,
+                        error: null,
+                        x1: d.x1,
+                        x2: d.x2
+                    });
+                }
+            } else {
+                moonsData = generateMoonsData(count, 123); // fixed seed
+                for (let i=0; i<count; ++i) {
+                    const d = moonsData[i];
+                    samples.push({
+                        label: d.label === 0 ? 'A' : 'B',
+                        color: d.label === 0 ? '#3498db' : '#e74c3c',
+                        path: [],
+                        pos: 0,
+                        x: nodes[0].x,
+                        y: nodes[0].y,
+                        finished: false,
+                        trueY: d.label,
+                        predY: null,
+                        error: null,
+                        x: d.x,
+                        y: d.y
+                    });
+                }
+            }
+            drawTree([], [], samples);
+        }
+        addSampleBtn.onclick = () => {
+            addSamples(Number(sampleCountInput.value));
+        };
+
+        // Traversal logic for samples
+        function getSamplePath(sample) {
+            let path = [0];
+            let current = nodes[0];
+            while (current.feature) {
+                let branch = null;
+                if (modeSelect.value === 'classification') {
+                    // For demo, use x feature and threshold
+                    if (current.feature === 'x') {
+                        branch = (sample.x <= current.threshold) ? 'left' : 'right';
+                    } else if (current.feature === 'y') {
+                        branch = (sample.y <= current.threshold) ? 'left' : 'right';
+                    } else {
+                        branch = 'left';
+                    }
+                } else {
+                    // Regression: use x1/x2 features
+                    if (current.feature === 'x1') {
+                        branch = (sample.x1 <= current.threshold) ? 'left' : 'right';
+                    } else if (current.feature === 'x2') {
+                        branch = (sample.x2 <= current.threshold) ? 'left' : 'right';
+                    } else {
+                        branch = (sample.trueY <= current.threshold) ? 'left' : 'right';
+                    }
+                }
+                const linkIdx = links.findIndex(l => l.from === current.id && l.label.startsWith(branch === 'left' ? '≤' : '>'));
+                if (linkIdx === -1) break;
+                const nextNodeIdx = links[linkIdx].to;
+                path.push(nextNodeIdx);
+                current = nodes[nextNodeIdx];
+            }
+            return path;
+        }
+
+        // Animation controls
+        function setReadouts(sample) {
+            if (!sample) {
+                currentSampleSpan.textContent = '-';
+                trueYSpan.textContent = '-';
+                predYSpan.textContent = '-';
+                errorYSpan.textContent = '-';
+                return;
+            }
+            currentSampleSpan.textContent = sample.label;
+            trueYSpan.textContent = sample.trueY;
+            predYSpan.textContent = sample.predY !== null ? sample.predY : '-';
+            errorYSpan.textContent = sample.error !== null ? sample.error : '-';
+        }
+
+        // Animation state for one-by-one routing
+        let currentSampleIdx = 0;
+        let currentNodeStep = 0;
+
+        function startAnimation() {
+            if (!tree || nodes.length === 0 || samples.length === 0) return;
+            samples.forEach(sample => {
+                sample.path = getSamplePath(sample);
+                sample.pos = 0;
+                sample.finished = false;
+                sample.x = nodes[sample.path[0]].x;
+                sample.y = nodes[sample.path[0]].y;
+                sample.predY = null;
+                sample.error = null;
+            });
+            animating = true;
+            animationPaused = false;
+            animationStepMode = false;
+            currentSampleIdx = 0;
+            currentNodeStep = 0;
+            playBtn.disabled = true;
+            pauseBtn.disabled = false;
+            stepBtn.disabled = false;
+            resetBtn.disabled = false;
+            animateSamplesOneByOne();
+        }
+        function pauseAnimation() {
+            animationPaused = true;
+            playBtn.disabled = false;
+            pauseBtn.disabled = true;
+        }
+        function stepAnimation() {
+            animationStepMode = true;
+            animationPaused = false;
+            animateSamplesOneByOne();
+        }
+        function resetSamples() {
+            animating = false;
+            animationPaused = false;
+            animationStepMode = false;
+            currentSampleIdx = 0;
+            currentNodeStep = 0;
+            tooltip = null;
+            addSamples(Number(sampleCountInput.value)); // regenerate dataset
+            setReadouts(null);
+            playBtn.disabled = false;
+            pauseBtn.disabled = true;
+            stepBtn.disabled = false;
+        }
+        function zoomToFit() {
+            // For now, just rebuild tree layout
+            buildTree();
+        }
+
+        playBtn.onclick = startAnimation;
+        pauseBtn.onclick = pauseAnimation;
+        stepBtn.onclick = stepAnimation;
+        resetBtn.onclick = resetSamples;
+        zoomBtn.onclick = zoomToFit;
+
+        speedSlider.oninput = function() {
+            animationSpeed = parseFloat(speedSlider.value);
+            speedValue.textContent = animationSpeed.toFixed(2) + '×';
+        };
+
+        modeSelect.onchange = function() {
+            samples = [];
+            drawTree();
+        };
+
+        // Animation loop
+        // Animate samples one-by-one, step by node
+        function animateSamplesOneByOne() {
+            if (!animating || animationPaused || currentSampleIdx >= samples.length) {
+                animating = false;
+                playBtn.disabled = false;
+                pauseBtn.disabled = true;
+                stepBtn.disabled = false;
+                tooltip = null;
+                drawTree([], [], samples);
+                return;
+            }
+            let sample = samples[currentSampleIdx];
+            if (sample.finished) {
+                currentSampleIdx++;
+                currentNodeStep = 0;
+                setTimeout(animateSamplesOneByOne, 400/animationSpeed);
+                return;
+            }
+            // Current node and next node
+            const currIdx = sample.path[sample.pos];
+            const nextIdx = sample.path[sample.pos+1];
+            const currNode = nodes[currIdx];
+            let highlightNodes = [currIdx];
+            let highlightLinks = [];
+            if (nextIdx !== undefined) {
+                const linkIdx = links.findIndex(l => l.from === currIdx && l.to === nextIdx);
+                if (linkIdx !== -1) highlightLinks.push(linkIdx);
+            }
+            // Tooltip logic
+            let tooltipText = '';
+            if (currNode.feature && nextIdx !== undefined) {
+                let val = '';
+                if (modeSelect.value === 'regression') {
+                    val = sample[currNode.feature] !== undefined ? sample[currNode.feature].toFixed(2) : '?';
+                } else {
+                    val = sample[currNode.feature] !== undefined ? sample[currNode.feature].toFixed(2) : '?';
+                }
+                let op = (sample[currNode.feature] <= currNode.threshold) ? '≤' : '>';
+                let dir = op === '≤' ? 'left' : 'right';
+                tooltipText = `${currNode.feature} = ${val} ${op} ${currNode.threshold} → ${dir}`;
+            } else if (!currNode.feature) {
+                if (modeSelect.value === 'regression') {
+                    tooltipText = `Prediction: ${currNode.pred !== undefined ? currNode.pred : '-'}`;
+                } else {
+                    tooltipText = `Class: ${currNode.predClass !== undefined ? currNode.predClass : '-'}`;
+                }
+            }
+            tooltip = {x: currNode.x, y: currNode.y, text: tooltipText};
+            // Animate position
+            if (nextIdx === undefined) {
+                sample.finished = true;
+                // At leaf: set prediction and error
+                if (modeSelect.value === 'regression') {
+                    sample.predY = currNode.pred;
+                    sample.error = (sample.trueY !== null && currNode.pred !== null) ? (sample.trueY - currNode.pred).toFixed(2) : '-';
+                } else {
+                    sample.predY = currNode.predClass;
+                    sample.error = (sample.trueY === currNode.predClass) ? '✔' : '✗';
+                }
+                setReadouts(sample);
+                drawTree(highlightNodes, highlightLinks, samples);
+                setTimeout(() => {
+                    currentSampleIdx++;
+                    currentNodeStep = 0;
+                    animateSamplesOneByOne();
+                }, 600/animationSpeed);
+                return;
+            }
+            const nextNode = nodes[nextIdx];
+            const dx = nextNode.x - sample.x;
+            const dy = nextNode.y - sample.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < 4) {
+                sample.x = nextNode.x;
+                sample.y = nextNode.y;
+                sample.pos++;
+                setReadouts(sample);
+                drawTree(highlightNodes, highlightLinks, samples);
+                if (animationStepMode) {
+                    animationStepMode = false;
+                    pauseAnimation();
+                } else {
+                    setTimeout(animateSamplesOneByOne, 400/animationSpeed);
+                }
+            } else {
+                sample.x += dx/(10*animationSpeed);
+                sample.y += dy/(10*animationSpeed);
+                setReadouts(sample);
+                drawTree(highlightNodes, highlightLinks, samples);
+                setTimeout(animateSamplesOneByOne, 40/animationSpeed);
+            }
+        }
+    </script>
+    </script>
+</html>
